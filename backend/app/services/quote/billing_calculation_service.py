@@ -18,6 +18,7 @@ class BillingCalculationError(Exception):
 def calculate_quote_line_billing(
     db: Session,
     *,
+    business_section_id: int,
     role_id: int,
     geo_location_id: int,
     tier_id: int,
@@ -40,6 +41,7 @@ def calculate_quote_line_billing(
     try:
         rate_card = get_rate_card(
             db,
+            business_section_id=business_section_id,
             role_id=role_id,
             geo_location_id=geo_location_id,
             tier_id=tier_id,

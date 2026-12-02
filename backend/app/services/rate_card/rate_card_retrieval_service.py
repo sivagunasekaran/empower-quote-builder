@@ -19,21 +19,25 @@ class InvalidRateCardRequestError(Exception):
 def get_rate_card(
     db: Session,
     *,
+    business_section_id: int | None = None,
     role_id: int,
     geo_location_id: int,
     tier_id: int,
     year: int,
 ) -> RateCard:
     """
-    Find one rate card using:
-    role + geography + tier + year.
-
-    Business section is not part of rate matching.
+    Find one rate card by role, geography, tier, year, and optionally
+    business section for callers that require section-specific pricing.
     """
 
     if role_id <= 0:
         raise InvalidRateCardRequestError(
             "Role ID must be positive."
+        )
+
+    if business_section_id is not None and business_section_id <= 0:
+        raise InvalidRateCardRequestError(
+            "Business section ID must be positive."
         )
 
     if geo_location_id <= 0:
@@ -56,17 +60,18 @@ def get_rate_card(
             "Rate-card year must be between 2000 and 2100."
         )
 
-    matches = (
-        db.query(RateCard)
-        .filter(
-            RateCard.role_id == role_id,
-            RateCard.geo_location_id == geo_location_id,
-            RateCard.tier_id == tier_id,
-            RateCard.year == year,
-        )
-        .limit(2)
-        .all()
+    query = db.query(RateCard).filter(
+        RateCard.role_id == role_id,
+        RateCard.geo_location_id == geo_location_id,
+        RateCard.tier_id == tier_id,
+        RateCard.year == year,
     )
+    if business_section_id is not None:
+        query = query.filter(
+            RateCard.business_section_id == business_section_id
+        )
+
+    matches = query.limit(2).all()
 
     if not matches:
         raise RateCardNotFoundError(

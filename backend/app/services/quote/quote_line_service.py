@@ -247,6 +247,7 @@ def calculate_quote_line_amount(
     db: Session,
     *,
     quote: Quote,
+    business_section_id: int,
     role_id: int,
     geo_location_id: int,
     tier_id: int,
@@ -261,6 +262,7 @@ def calculate_quote_line_amount(
     try:
         return calculate_quote_line_billing(
             db=db,
+            business_section_id=business_section_id,
             role_id=role_id,
             geo_location_id=geo_location_id,
             tier_id=tier_id,
@@ -445,6 +447,7 @@ def create_quote_line(
         # --------------------------------------------------
         bill_rate, billing_amount = calculate_quote_line_billing(
             db=db,
+            business_section_id=business_section_id,
             role_id=role_id,
             geo_location_id=geo_location_id,
             tier_id=resolved_tier.id,
@@ -717,6 +720,7 @@ def update_quote_line(
         bill_rate, billing_amount = calculate_quote_line_amount(
             db,
             quote=quote,
+            business_section_id=business_section_id,
             role_id=role_id,
             geo_location_id=geo_location_id,
             tier_id=resolved_tier.id,

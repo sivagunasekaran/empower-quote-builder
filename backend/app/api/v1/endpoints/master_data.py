@@ -2,8 +2,10 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
+from app.models.business_section.business_section import BusinessSection
 
 from app.schemas.quote.master_data import (
+    BusinessSectionResponse,
     TierResponse,
     GeoLocationResponse,
 )
@@ -33,3 +35,16 @@ def list_tiers(db: Session = Depends(get_db)):
 )
 def list_geo_locations(db: Session = Depends(get_db)):
     return get_active_geo_locations(db)
+
+
+@router.get(
+    "/business-sections",
+    response_model=list[BusinessSectionResponse],
+)
+def list_business_sections(db: Session = Depends(get_db)):
+    return (
+        db.query(BusinessSection)
+        .filter(BusinessSection.status == "ACTIVE")
+        .order_by(BusinessSection.id)
+        .all()
+    )

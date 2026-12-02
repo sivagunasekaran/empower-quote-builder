@@ -29,6 +29,7 @@ def test_retrieve_existing_rate_card():
 
         result = get_rate_card(
             db,
+            business_section_id=settings.DEFAULT_BUSINESS_SECTION_ID,
             role_id=expected.role_id,
             geo_location_id=expected.geo_location_id,
             tier_id=expected.tier_id,

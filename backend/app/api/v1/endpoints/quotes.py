@@ -109,7 +109,7 @@ def retrieve_quote_details(
         )
 
 @router.post(
-    "/quotes/{quote_number}/send",
+    "/{quote_number}/send",
     response_model=QuoteResponse,
 )
 def submit_quote(
