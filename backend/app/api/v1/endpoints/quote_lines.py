@@ -11,13 +11,18 @@ from app.schemas.quote.quote_line import (
 )
 
 from app.schemas.quote.quote_line_update import (
+    QuoteLineCalculationPreviewRequest,
     QuoteLineUpdate,
+)
+from app.schemas.quote.quote_line_preview import (
+    QuoteLineCalculationPreview,
 )
 
 # Quote line services
 from app.services.quote.quote_line_service import (
     create_quote_line,
     get_quote_lines,
+    preview_quote_line_calculation,
     update_quote_line,
     delete_quote_line,
     QuoteNotFoundError,
@@ -114,6 +119,51 @@ def list_quote_lines(
 
 
 # ==================================================
+# PREVIEW QUOTE LINE CALCULATION
+# ==================================================
+
+@router.post(
+    "/quotes/{quote_number}/lines/preview",
+    response_model=QuoteLineCalculationPreview,
+)
+def preview_line_calculation(
+    quote_number: str,
+    payload: QuoteLineCalculationPreviewRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        calculation = preview_quote_line_calculation(
+            db=db,
+            quote_number=quote_number,
+            role_id=payload.role_id,
+            business_section_id=payload.business_section_id,
+            tier_id=payload.tier_id,
+            geo_location_id=payload.geo_location_id,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            effort_hours_override=payload.effort_hours,
+            bill_rate_override=payload.bill_rate,
+        )
+        return QuoteLineCalculationPreview(
+            calculated_effort_hours=calculation.calculated_effort_hours,
+            calculated_bill_rate=calculation.calculated_bill_rate,
+            effort_hours=calculation.effort_hours,
+            bill_rate=calculation.bill_rate,
+            billing_amount=calculation.billing_amount,
+        )
+    except QuoteNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except InvalidQuoteLineDataError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+
+# ==================================================
 # UPDATE COMPLETE QUOTE LINE
 # ==================================================
 
@@ -137,7 +187,11 @@ def update_line(
             employee_id=payload.employee_id,
             start_date=payload.start_date,
             end_date=payload.end_date,
+            effort_hours_override=payload.effort_hours,
+            bill_rate_override=payload.bill_rate,
         )
+
+
 
     except EmployeeAlreadyAssignedError as exc:
         raise HTTPException(

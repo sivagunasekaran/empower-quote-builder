@@ -99,6 +99,117 @@ button, input, select {
   color: var(--warn);
 }
 
+.chip.connected {
+  color: var(--good);
+}
+
+.phead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.app-message {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.app-message.error {
+  color: var(--bad);
+  border-left-color: var(--bad);
+  background: #fff7f6;
+}
+
+.app-message.success {
+  color: var(--good);
+  border-left-color: var(--good);
+  background: #f5fbf7;
+}
+
+.app-message button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.setup-actions select {
+  max-width: 280px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: white;
+}
+
+.setup-actions .note {
+  flex: 1 1 260px;
+}
+
+.quote-summary .field > div {
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.empty-lines {
+  padding: 14px;
+  color: var(--ink-3);
+  text-align: center;
+  white-space: normal !important;
+}
+
+.line-status {
+  display: block;
+  color: var(--ink-3);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 400;
+}
+
+.line-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.line-note {
+  margin: 8px;
+}
+
+.budget-readonly {
+  padding: 9px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowdel:disabled,
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .btn {
   background: var(--surface);
   border: 1px solid var(--rule-strong);
@@ -264,6 +375,41 @@ aside {
 .lines .w-rate {
   min-width: 65px;
   text-align: right;
+}
+
+.editable-number-cell {
+  display: flex;
+  min-width: 72px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.lines .editable-number-cell input {
+  min-width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-chip {
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 2px;
+  background: #fff3d6;
+  color: #8a5a00;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.calc-chip:hover:not(:disabled) {
+  background: #ffe5a8;
+}
+
+.calc-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .lines .acc {

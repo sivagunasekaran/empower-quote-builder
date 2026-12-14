@@ -4,7 +4,10 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete, func, or_, select
+from fastapi.testclient import TestClient
 
+from app.database.session import get_db
+from app.main import app
 from app.models.business_section.business_section import BusinessSection
 from app.models.employee.employee import Employee
 from app.models.position.position_registry import PositionRegistry
@@ -134,7 +137,13 @@ def quote_line_scenario(db, monkeypatch):
         db.flush()
         return line
 
-    def update_line(line, employee_id):
+    def update_line(
+        line,
+        employee_id,
+        *,
+        effort_hours_override=None,
+        bill_rate_override=None,
+    ):
         return quote_line_service.update_quote_line(
             db=db,
             line_id=line.id,
@@ -145,6 +154,8 @@ def quote_line_scenario(db, monkeypatch):
             employee_id=employee_id,
             start_date=START_DATE,
             end_date=END_DATE,
+            effort_hours_override=effort_hours_override,
+            bill_rate_override=bill_rate_override,
         )
 
     yield {
@@ -373,6 +384,128 @@ def test_update_refreshes_effort_and_billing_snapshot(quote_line_scenario):
     assert result.monthly_working_hours is not None
     assert result.bill_rate == TEST_BILL_RATE
     assert result.billing_amount == TEST_BILLING_AMOUNT
+
+
+def test_update_saves_hours_and_rate_overrides_with_calculated_values(
+    quote_line_scenario,
+):
+    s = quote_line_scenario
+    quote = s["make_quote"]()
+    line = s["make_line"](quote)
+
+    result = s["update_line"](
+        line,
+        None,
+        effort_hours_override=Decimal("120"),
+        bill_rate_override=Decimal("50"),
+    )
+
+    assert result.effort_hours == Decimal("120")
+    assert result.bill_rate == Decimal("50")
+    assert result.calculated_effort_hours > 0
+    assert result.calculated_effort_hours != result.effort_hours
+    assert result.calculated_bill_rate == TEST_BILL_RATE
+    assert result.billing_amount == Decimal("6000.00")
+
+
+@pytest.mark.parametrize(
+    ("hours_key", "rate_key"),
+    [
+        ("effort_hours", "bill_rate"),
+        ("hours", "rate"),
+        ("hrs", "rate"),
+    ],
+)
+def test_put_quote_line_persists_hours_rate_and_billing_overrides(
+    quote_line_scenario,
+    hours_key,
+    rate_key,
+):
+    s = quote_line_scenario
+    db = s["db"]
+    quote = s["make_quote"]()
+    line = s["make_line"](quote)
+    original_override = app.dependency_overrides.get(get_db)
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        response = TestClient(app).put(
+            f"/api/v1/quote-lines/{line.id}",
+            json={
+                "role_id": s["role"].id,
+                "business_section_id": s["section"].id,
+                "tier_id": s["tier"].id,
+                "geo_location_id": s["geography"].id,
+                "employee_id": None,
+                "start_date": START_DATE.isoformat(),
+                "end_date": END_DATE.isoformat(),
+                hours_key: 150,
+                rate_key: 30,
+            },
+        )
+    finally:
+        if original_override is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = original_override
+
+    assert response.status_code == 200
+    response_line = response.json()
+    assert Decimal(str(response_line["effort_hours"])) == Decimal("150")
+    assert Decimal(str(response_line["bill_rate"])) == Decimal("30")
+    assert Decimal(str(response_line["billing_amount"])) == Decimal("4500.00")
+
+    db.refresh(line)
+    assert line.effort_hours == Decimal("150.00")
+    assert line.bill_rate == Decimal("30.0000")
+    assert line.billing_amount == Decimal("4500.00")
+
+
+def test_put_quote_line_calculates_values_when_optional_fields_are_omitted(
+    quote_line_scenario,
+):
+    s = quote_line_scenario
+    db = s["db"]
+    quote = s["make_quote"]()
+    line = s["make_line"](quote)
+    original_override = app.dependency_overrides.get(get_db)
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        response = TestClient(app).put(
+            f"/api/v1/quote-lines/{line.id}",
+            json={
+                "role_id": s["role"].id,
+                "business_section_id": s["section"].id,
+                "tier_id": s["tier"].id,
+                "geo_location_id": s["geography"].id,
+                "employee_id": None,
+            },
+        )
+    finally:
+        if original_override is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = original_override
+
+    assert response.status_code == 200
+    response_line = response.json()
+    assert response_line["start_date"] == START_DATE.isoformat()
+    assert response_line["end_date"] == END_DATE.isoformat()
+    assert Decimal(str(response_line["effort_hours"])) > 0
+    assert Decimal(str(response_line["bill_rate"])) == TEST_BILL_RATE
+
+    db.refresh(line)
+    assert line.start_date == START_DATE
+    assert line.end_date == END_DATE
+    assert line.effort_hours > 0
+    assert line.bill_rate == TEST_BILL_RATE
 
 
 def test_failed_assignment_rolls_back_quote_line_update(quote_line_scenario):

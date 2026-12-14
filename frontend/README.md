@@ -1,16 +1,41 @@
-# React + Vite
+# Empower Quote Builder
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Run locally on Windows
 
-Currently, two official plugins are available:
+The backend needs a working database configured with `DATABASE_URL` in the
+repository-root `.env` file. The database must have the migrations applied and
+active quote master data and rate cards loaded.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Open two PowerShell terminals from the repository root.
 
-## React Compiler
+### Terminal 1: API
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```powershell
+.\venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
+```
 
-## Expanding the ESLint configuration
+The API health check is at <http://127.0.0.1:8000/health>; interactive API
+documentation is at <http://127.0.0.1:8000/docs>.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+### Terminal 2: frontend
+
+```powershell
+Set-Location frontend
+npm install
+npm run dev -- --host 127.0.0.1
+```
+
+Open <http://127.0.0.1:5173/>. Vite proxies `/api/v1` requests to the local
+FastAPI server, so no separate CORS configuration is needed.
+
+To check the frontend without the development server:
+
+```powershell
+Set-Location frontend
+npm run lint
+npm run build
+```
+
+The UI loads quotes, roles, employees, tiers, geographies, and business
+sections from the API. Quote-line effort and billing are calculated by the
+backend using the selected quote dates and rate-card year.

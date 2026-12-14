@@ -48,11 +48,13 @@ class QuoteLineResponse(BaseModel):
 
     # Effort calculation
     effort_hours: Decimal | None = None
+    calculated_effort_hours: Decimal | None = None
     monthly_working_hours: Decimal | None = None
     effort_convention: str | None = None
 
     # Rate and billing snapshots
     bill_rate: Decimal | None = None
+    calculated_bill_rate: Decimal | None = None
     billing_amount: Decimal | None = None
 
     # Audit timestamps

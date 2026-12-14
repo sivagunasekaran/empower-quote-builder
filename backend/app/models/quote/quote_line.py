@@ -161,6 +161,11 @@ class QuoteLine(Base):
         nullable=True,
     )
 
+    calculated_effort_hours: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2),
+        nullable=True,
+    )
+
         # Effort calculation snapshot
     effort_hours: Mapped[Decimal | None] = mapped_column(
         Numeric(10, 2),
@@ -179,6 +184,11 @@ class QuoteLine(Base):
 
     # Rate and billing snapshot
     bill_rate: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 4),
+        nullable=True,
+    )
+
+    calculated_bill_rate: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 4),
         nullable=True,
     )

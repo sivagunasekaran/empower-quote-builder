@@ -1,5 +1,6 @@
 
 from datetime import date
+from typing import NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -31,7 +32,7 @@ from app.services.quote.billing_calculation_service import (
     calculate_quote_line_billing,
     BillingCalculationError,
 )
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 # --------------------------------------------------
 # CUSTOM EXCEPTIONS
@@ -51,6 +52,18 @@ class InvalidQuoteLineDataError(Exception):
 
 class DuplicateQuoteLineError(Exception):
     pass
+
+
+class QuoteLineCalculation(NamedTuple):
+    start_date: date
+    end_date: date
+    calculated_effort_hours: Decimal
+    monthly_working_hours: Decimal
+    resolved_tier: Tier
+    calculated_bill_rate: Decimal
+    effort_hours: Decimal
+    bill_rate: Decimal
+    billing_amount: Decimal
 
 
 
@@ -273,6 +286,94 @@ def calculate_quote_line_amount(
         raise InvalidQuoteLineDataError(str(exc)) from exc
 
 
+def _calculate_quote_line_values(
+    db: Session,
+    *,
+    quote: Quote,
+    role_id: int,
+    business_section_id: int,
+    tier_id: int | None,
+    geo_location_id: int,
+    start_date: date | None,
+    end_date: date | None,
+    effort_hours_override: Decimal | None,
+    bill_rate_override: Decimal | None,
+) -> QuoteLineCalculation:
+    if quote.rate_card_year is None:
+        raise InvalidQuoteLineDataError(
+            "Rate-card year is not configured for this quote."
+        )
+
+    _get_active_role(db, role_id)
+    business_section = _get_active_business_section(db, business_section_id)
+    geo_location = _get_active_geo_location(db, geo_location_id)
+    resolved_tier = _resolve_quote_line_tier(db, business_section, tier_id)
+
+    (
+        calculated_start_date,
+        calculated_end_date,
+        calculated_effort_hours,
+        monthly_hours,
+    ) = calculate_quote_line_effort(
+        quote=quote,
+        geo_location=geo_location,
+        start_date=start_date,
+        end_date=end_date,
+    )
+
+    calculated_bill_rate, calculated_billing_amount = calculate_quote_line_amount(
+        db,
+        quote=quote,
+        business_section_id=business_section_id,
+        role_id=role_id,
+        geo_location_id=geo_location_id,
+        tier_id=resolved_tier.id,
+        effort_hours=calculated_effort_hours,
+    )
+
+    effort_hours = calculated_effort_hours
+    if effort_hours_override is not None:
+        effort_hours = Decimal(str(effort_hours_override)).quantize(
+            Decimal("0.01"),
+            rounding=ROUND_HALF_UP,
+        )
+        if not effort_hours.is_finite() or effort_hours <= 0:
+            raise InvalidQuoteLineDataError(
+                "Effort hours must be a valid positive number."
+            )
+
+    bill_rate = calculated_bill_rate
+    if bill_rate_override is not None:
+        bill_rate = Decimal(str(bill_rate_override)).quantize(
+            Decimal("0.0001"),
+            rounding=ROUND_HALF_UP,
+        )
+        if not bill_rate.is_finite() or bill_rate <= 0:
+            raise InvalidQuoteLineDataError(
+                "Bill rate must be a valid positive number."
+            )
+
+    if effort_hours_override is None and bill_rate_override is None:
+        billing_amount = calculated_billing_amount
+    else:
+        billing_amount = (effort_hours * bill_rate).quantize(
+            Decimal("0.01"),
+            rounding=ROUND_HALF_UP,
+        )
+
+    return QuoteLineCalculation(
+        calculated_start_date,
+        calculated_end_date,
+        calculated_effort_hours,
+        monthly_hours,
+        resolved_tier,
+        calculated_bill_rate,
+        effort_hours,
+        bill_rate,
+        billing_amount,
+    )
+
+
 # --------------------------------------------------
 # QUOTE VALIDATION
 # --------------------------------------------------
@@ -296,6 +397,44 @@ def _get_draft_quote_for_update(
         )
 
     return quote
+
+
+def preview_quote_line_calculation(
+    db: Session,
+    *,
+    quote_number: str,
+    role_id: int,
+    business_section_id: int,
+    tier_id: int | None,
+    geo_location_id: int,
+    start_date: date | None,
+    end_date: date | None,
+    effort_hours_override: Decimal | None,
+    bill_rate_override: Decimal | None,
+) -> QuoteLineCalculation:
+    quote = db.scalar(
+        select(Quote).where(Quote.quote_number == quote_number)
+    )
+    if quote is None:
+        raise QuoteNotFoundError("Quote not found")
+    if quote.status != "DRAFT":
+        raise InvalidQuoteLineDataError(
+            "Only DRAFT quotes can be modified"
+        )
+
+    return _calculate_quote_line_values(
+        db,
+        quote=quote,
+        role_id=role_id,
+        business_section_id=business_section_id,
+        tier_id=tier_id,
+        geo_location_id=geo_location_id,
+        start_date=start_date,
+        end_date=end_date,
+        effort_hours_override=effort_hours_override,
+        bill_rate_override=bill_rate_override,
+    )
+
 
 def _get_editable_quote_line(
     db: Session,
@@ -479,10 +618,12 @@ def create_quote_line(
             end_date=effective_end_date,
 
             effort_hours=effort_hours,
+            calculated_effort_hours=effort_hours,
             monthly_working_hours=monthly_hours,
             effort_convention=quote.convention,
 
             bill_rate=bill_rate,
+            calculated_bill_rate=bill_rate,
             billing_amount=billing_amount,
         )
 
@@ -675,8 +816,10 @@ def update_quote_line(
     tier_id: int | None,
     geo_location_id: int,
     employee_id: int | None,
-    start_date: date | None,
+    start_date: date | None, 
     end_date: date | None,
+    effort_hours_override: Decimal | None,
+    bill_rate_override: Decimal | None,
 ) -> QuoteLine:
     """Replace all editable quote-line values in one atomic transaction."""
     try:
@@ -686,59 +829,33 @@ def update_quote_line(
         if quote is None:
             raise QuoteNotFoundError("Associated quote not found")
 
-        if quote.rate_card_year is None:
-            raise InvalidQuoteLineDataError(
-                "Rate-card year is not configured for this quote."
-            )
-
-        _get_active_role(db, role_id)
-        business_section = _get_active_business_section(
-            db, business_section_id
-        )
-        geo_location = _get_active_geo_location(db, geo_location_id)
-        resolved_tier = _resolve_quote_line_tier(
-            db, business_section, tier_id
-        )
-
-        # PUT replaces date values. Null dates fall back to quote-level dates,
-        # consistent with create_quote_line() and effort calculation rules.
-        effective_start_date = start_date or quote.start_date
-        effective_end_date = end_date or quote.end_date
-
-        (
-            calculated_start_date,
-            calculated_end_date,
-            effort_hours,
-            monthly_hours,
-        ) = calculate_quote_line_effort(
-            quote=quote,
-            geo_location=geo_location,
-            start_date=effective_start_date,
-            end_date=effective_end_date,
-        )
-
-        bill_rate, billing_amount = calculate_quote_line_amount(
+        calculation = _calculate_quote_line_values(
             db,
             quote=quote,
-            business_section_id=business_section_id,
             role_id=role_id,
+            business_section_id=business_section_id,
+            tier_id=tier_id,
             geo_location_id=geo_location_id,
-            tier_id=resolved_tier.id,
-            effort_hours=effort_hours,
+            start_date=start_date,
+            end_date=end_date,
+            effort_hours_override=effort_hours_override,
+            bill_rate_override=bill_rate_override,
         )
 
         # Apply classification, dates, effort and billing snapshots.
         line.role_id = role_id
         line.business_section_id = business_section_id
-        line.tier_id = resolved_tier.id
+        line.tier_id = calculation.resolved_tier.id
         line.geo_location_id = geo_location_id
-        line.start_date = calculated_start_date
-        line.end_date = calculated_end_date
-        line.effort_hours = effort_hours
-        line.monthly_working_hours = monthly_hours
+        line.start_date = calculation.start_date
+        line.end_date = calculation.end_date
+        line.effort_hours = calculation.effort_hours
+        line.calculated_effort_hours = calculation.calculated_effort_hours
+        line.monthly_working_hours = calculation.monthly_working_hours
         line.effort_convention = quote.convention
-        line.bill_rate = bill_rate
-        line.billing_amount = billing_amount
+        line.bill_rate = calculation.bill_rate
+        line.calculated_bill_rate = calculation.calculated_bill_rate
+        line.billing_amount = calculation.billing_amount
 
         # Assignment is part of the same transaction. Any error rolls back
         # the classification and billing changes above as well.

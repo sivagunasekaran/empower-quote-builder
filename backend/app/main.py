@@ -14,16 +14,3 @@ app.include_router(
     prefix="/api/v1",
 )
 
-
-@app.get("/")
-def root():
-    return {
-        "message": "Empower Quote Builder API is running"
-    }
-
-
-@app.get("/health")
-def health_check():
-    return {
-        "status": "healthy"
-    }
