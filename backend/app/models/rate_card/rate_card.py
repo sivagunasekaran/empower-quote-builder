@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import (
     String,
     Integer,
+    BigInteger,
     Numeric,
     DateTime,
     ForeignKey,
@@ -43,20 +44,23 @@ class RateCard(Base):
     )
 
     role_id: Mapped[int] = mapped_column(
+        BigInteger,
         ForeignKey("roles.id"),
         nullable=False,
         index=True,
     )
 
     geo_location_id: Mapped[int] = mapped_column(
-        ForeignKey("geo_locations.id"),
-        nullable=False,
-        index=True,
+    BigInteger,
+    ForeignKey("geo_locations.id"),
+    nullable=False,
+    index=True,
     )
 
     tier_id: Mapped[int | None] = mapped_column(
-        ForeignKey("tiers.id"),
-        nullable=True,
+    BigInteger,
+    ForeignKey("tiers.id"),
+    nullable=True,
     )
 
     # Internal uniqueness key:
