@@ -300,9 +300,12 @@ def test_unassign_preserves_permanent_mapping_and_allocates_fresh_provisional(
     db.refresh(permanent)
     db.refresh(original_provisional)
     assert unassigned.employee_id is None
-    assert unassigned.resource_name is None
+    expected_resource = "TBD (01/01/2026 - 01/22/2026)"
+    assert unassigned.resource_name == expected_resource
     assert unassigned.status == "UNSTAFFED"
     assert unassigned.position_type == "NEW"
+    assert unassigned.start_date == START_DATE
+    assert unassigned.end_date == date(2026, 1, 22)
     assert unassigned.position_acc_id not in (
         None,
         permanent.position_acc_id,
@@ -316,11 +319,42 @@ def test_unassign_preserves_permanent_mapping_and_allocates_fresh_provisional(
     )
     assert fresh is not None
     assert fresh.employee_id is None
+    assert fresh.resource_name == expected_resource
     assert fresh.status == "PROVISIONAL"
     assert permanent.employee_id == employee.id
     assert permanent.status == "ISSUED"
     assert original_provisional.status == "VOID"
     assert registry_count(db, employee.id) == 1
+
+
+def test_new_unstaffed_line_defaults_to_three_weeks_from_quote_start(
+    quote_line_scenario,
+):
+    s = quote_line_scenario
+    quote = s["make_quote"]()
+
+    line = quote_line_service.create_quote_line(
+        db=s["db"],
+        quote_number=quote.quote_number,
+        line_number=1,
+        role_id=s["role"].id,
+        business_section_id=s["section"].id,
+        geo_location_id=s["geography"].id,
+        tier_id=s["tier"].id,
+    )
+
+    assert line.employee_id is None
+    expected_resource = "TBD (01/01/2026 - 01/22/2026)"
+    assert line.resource_name == expected_resource
+    assert line.start_date == START_DATE
+    assert line.end_date == date(2026, 1, 22)
+    position = s["db"].scalar(
+        select(PositionRegistry).where(
+            PositionRegistry.position_acc_id == line.position_acc_id
+        )
+    )
+    assert position is not None
+    assert position.resource_name == expected_resource
 
 
 def test_delete_quote_line_preserves_permanent_employee_mapping(quote_line_scenario):
@@ -497,13 +531,13 @@ def test_put_quote_line_calculates_values_when_optional_fields_are_omitted(
     assert response.status_code == 200
     response_line = response.json()
     assert response_line["start_date"] == START_DATE.isoformat()
-    assert response_line["end_date"] == END_DATE.isoformat()
+    assert response_line["end_date"] == date(2026, 1, 22).isoformat()
     assert Decimal(str(response_line["effort_hours"])) > 0
     assert Decimal(str(response_line["bill_rate"])) == TEST_BILL_RATE
 
     db.refresh(line)
     assert line.start_date == START_DATE
-    assert line.end_date == END_DATE
+    assert line.end_date == date(2026, 1, 22)
     assert line.effort_hours > 0
     assert line.bill_rate == TEST_BILL_RATE
 

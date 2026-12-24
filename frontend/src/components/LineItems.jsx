@@ -28,6 +28,24 @@ const rowBillingAmount = (row) =>
     ? row.previewBillingAmount
     : row.billing_amount;
 
+const threeWeeksAfter = (value) => {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 21))
+    .toISOString()
+    .slice(0, 10);
+};
+
+const formatResourceDate = (value) => {
+  if (!value) return "TBD";
+  const [year, month, day] = value.split("-");
+  return `${month}/${day}/${year}`;
+};
+
+const unstaffedResourceName = (startDate, endDate) =>
+  startDate && endDate
+    ? `TBD (${formatResourceDate(startDate)} - ${formatResourceDate(endDate)})`
+    : "TBD";
+
 function rowFromLine(line, businessSectionId) {
   const calculatedEffortHours =
     line.calculated_effort_hours ?? line.effort_hours;
@@ -183,7 +201,7 @@ export default function LineItems({
       tier_id: defaultSection.supports_tiers ? firstTier?.id : null,
       employee_id: null,
       start_date: quote.start_date,
-      end_date: quote.end_date,
+      end_date: threeWeeksAfter(quote.start_date),
     });
   }
 
@@ -324,7 +342,12 @@ export default function LineItems({
                                 )
                               }
                             >
-                              <option value="">TBD — unstaffed</option>
+                              <option value="">
+                                {unstaffedResourceName(
+                                  row.start_date,
+                                  row.end_date,
+                                )}
+                              </option>
                               {employees.map((employee) => (
                                 <option key={employee.id} value={employee.id}>
                                   {employee.employee_name}
