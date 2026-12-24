@@ -24,6 +24,15 @@ function formatDate(value) {
   }).replaceAll(" ", "-");
 }
 
+function formatUnstaffedResource(startDate, endDate) {
+  if (!startDate || !endDate) return "TBD";
+  const formatResourceDate = (value) => {
+    const [year, month, day] = value.split("-");
+    return `${month}/${day}/${year}`;
+  };
+  return `TBD (${formatResourceDate(startDate)} - ${formatResourceDate(endDate)})`;
+}
+
 function buildTable(
   template,
   quote,
@@ -66,7 +75,7 @@ function buildTable(
       : "TBD",
     resource: line.employee_id
       ? employeeNames.get(line.employee_id) || line.resource_name || "TBD"
-      : "TBD",
+      : formatUnstaffedResource(line.start_date, line.end_date),
   }));
   const total = lines.reduce(
     (sum, line) => sum + Number(line.billing_amount || 0),

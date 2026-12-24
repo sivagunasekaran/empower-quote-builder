@@ -1,5 +1,5 @@
 
-from datetime import date
+from datetime import date, timedelta
 from typing import NamedTuple
 
 from sqlalchemy import select
@@ -64,6 +64,17 @@ class QuoteLineCalculation(NamedTuple):
     effort_hours: Decimal
     bill_rate: Decimal
     billing_amount: Decimal
+
+
+def _format_unstaffed_resource_name(
+    start_date: date | None,
+    end_date: date | None,
+) -> str:
+    if start_date is None or end_date is None:
+        return "TBD"
+    return (
+        f"TBD ({start_date:%m/%d/%Y} - {end_date:%m/%d/%Y})"
+    )
 
 
 
@@ -526,6 +537,11 @@ def create_quote_line(
             quote_number=quote_number,
         )
 
+        if employee_id is None:
+            start_date = start_date or quote.start_date
+            if end_date is None and start_date is not None:
+                end_date = start_date + timedelta(weeks=3)
+
         # --------------------------------------------------
         # 2. Validate rate-card year
         # --------------------------------------------------
@@ -610,7 +626,10 @@ def create_quote_line(
             tier_id=resolved_tier.id,
 
             employee_id=None,
-            resource_name=None,
+            resource_name=_format_unstaffed_resource_name(
+                effective_start_date,
+                effective_end_date,
+            ),
 
             status="UNSTAFFED",
 
@@ -757,7 +776,10 @@ def _apply_employee_assignment(
     # Explicit null means unassign and allocate a fresh provisional position.
     if employee_id is None:
         line.employee_id = None
-        line.resource_name = None
+        line.resource_name = _format_unstaffed_resource_name(
+            line.start_date,
+            line.end_date,
+        )
         line.status = "UNSTAFFED"
         line.position_acc_id = None
         line.position_type = "NEW"
@@ -828,6 +850,14 @@ def update_quote_line(
         quote = db.get(Quote, line.quote_id)
         if quote is None:
             raise QuoteNotFoundError("Associated quote not found")
+
+        if employee_id is None and (
+            line.employee_id is not None
+            or (start_date is None and end_date is None)
+        ):
+            start_date = quote.start_date
+            if start_date is not None:
+                end_date = start_date + timedelta(weeks=3)
 
         calculation = _calculate_quote_line_values(
             db,

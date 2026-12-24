@@ -119,7 +119,7 @@ def parse_rate(value):
 # --------------------------------------------------
 
 def parse_rate_card_workbook(file_path=None):
-
+    print("parse....")
     path = Path(file_path) if file_path else EXCEL_FILE_PATH
     path = path.resolve()
 
